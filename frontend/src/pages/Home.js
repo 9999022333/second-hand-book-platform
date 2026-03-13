@@ -7,7 +7,7 @@ const Home = () => {
   const [recommendations, setRecommendations] = useState({ popular: [], recommended: [] });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState('date_desc');
+  const [sort, setSort] = useState('default');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
 
@@ -219,16 +219,36 @@ const Home = () => {
   useEffect(() => {
     const fetchBooks = async () => {
       try {
-        const response = await axios.get('/books', {
-          params: {
-            search,
-            sort,
-            page,
-            limit: 10
-          }
-        });
-        setBooks(response.data.books);
-        setTotal(response.data.total);
+        if (sort === 'recommended' || sort === 'popular') {
+          // 智能推荐或热门推荐
+          const response = await axios.get('/books/recommendations');
+          setBooks(sort === 'recommended' ? response.data.recommended : response.data.popular);
+          setTotal(sort === 'recommended' ? response.data.recommended.length : response.data.popular.length);
+        } else if (sort === 'default') {
+          // 默认排序（最新发布）
+          const response = await axios.get('/books', {
+            params: {
+              search,
+              sort: 'date_desc',
+              page,
+              limit: 10
+            }
+          });
+          setBooks(response.data.books);
+          setTotal(response.data.total);
+        } else {
+          // 其他排序方式
+          const response = await axios.get('/books', {
+            params: {
+              search,
+              sort,
+              page,
+              limit: 10
+            }
+          });
+          setBooks(response.data.books);
+          setTotal(response.data.total);
+        }
       } catch (error) {
         console.error('Error fetching books:', error);
       }
@@ -329,15 +349,19 @@ const Home = () => {
               value={sort}
               onChange={handleSort}
             >
+              <option value="default">默认推荐</option>
               <option value="date_desc">最新发布</option>
+              <option value="date_asc">最早发布</option>
               <option value="price_asc">价格从低到高</option>
               <option value="price_desc">价格从高到低</option>
+              <option value="recommended">智能推荐</option>
+              <option value="popular">热门推荐</option>
             </select>
           </div>
         </div>
       </div>
 
-      {recommendations.popular.length > 0 && (
+      {sort === 'default' && recommendations.popular.length > 0 && (
         <div style={{ marginBottom: '40px' }}>
           <div style={styles.sectionTitle}>
             热门推荐
@@ -351,7 +375,7 @@ const Home = () => {
         </div>
       )}
 
-      {recommendations.recommended.length > 0 && (
+      {sort === 'default' && recommendations.recommended.length > 0 && (
         <div style={{ marginBottom: '40px' }}>
           <div style={styles.sectionTitle}>
             猜你喜欢

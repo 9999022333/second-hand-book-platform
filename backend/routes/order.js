@@ -123,11 +123,12 @@ router.put('/:id/complete', auth, async (req, res) => {
     // 更新书籍状态为已售
     await Book.findByIdAndUpdate(order.bookId, { status: 'sold' });
     
-    // 增加用户积分（购买+8分）
-    const User = require('../models/user');
-    await User.findByIdAndUpdate(
+    // 处理购买行为
+    const UserBehaviorHandler = require('../utils/userBehaviorHandler');
+    await UserBehaviorHandler.handleUserBehavior(
       order.buyerId,
-      { $inc: { points: 8 } }
+      order.bookId,
+      'purchase'
     );
     
     res.status(200).json({ message: 'Order completed successfully', order });

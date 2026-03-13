@@ -31,6 +31,21 @@ router.get('/', async (req, res) => {
         { author: { $regex: search, $options: 'i' } },
         { type: { $regex: search, $options: 'i' } }
       ];
+      
+      // 记录搜索行为
+      const userIdHeader = req.header('X-User-Id');
+      if (userIdHeader) {
+        const mongoose = require('mongoose');
+        const UserBehaviorHandler = require('../utils/userBehaviorHandler');
+        
+        // 处理搜索行为
+        await UserBehaviorHandler.handleUserBehavior(
+          new mongoose.Types.ObjectId(userIdHeader),
+          null, // 搜索时没有具体的bookId
+          'search',
+          { searchTerm: search }
+        );
+      }
     }
     
     // 排序功能
@@ -42,6 +57,8 @@ router.get('/', async (req, res) => {
         sortOption = { price: -1 };
       } else if (sort === 'date_desc') {
         sortOption = { createdAt: -1 };
+      } else if (sort === 'date_asc') {
+        sortOption = { createdAt: 1 };
       }
     }
     
@@ -71,94 +88,13 @@ router.get('/recommendations', async (req, res) => {
     const userIdHeader = req.header('X-User-Id');
     const mongoose = require('mongoose');
     const userId = userIdHeader ? new mongoose.Types.ObjectId(userIdHeader) : null;
-    const UserActivity = require('../models/userActivity');
+    const RecommendationEngine = require('../utils/recommendationEngine');
     
-    // 热门推荐（基于浏览量）
-    // 统计书籍的浏览次数
-    const bookViews = await UserActivity.aggregate([
-      { $match: { type: 'view' } },
-      { $group: { _id: '$bookId', count: { $sum: 1 } } },
-      { $sort: { count: -1 } },
-      { $limit: 5 }
-    ]);
+    // 智能混合推荐
+    const recommendedBooks = await RecommendationEngine.generateRecommendations(userId, 5);
     
-    const popularBookIds = bookViews.map(item => item._id);
-    let popularBooks;
-    
-    if (popularBookIds.length > 0) {
-      popularBooks = await Book.find({ 
-        _id: { $in: popularBookIds },
-        status: 'available'
-      })
-        .populate('userId', 'username email');
-      
-      // 按浏览次数排序
-      popularBooks.sort((a, b) => {
-        const aCount = bookViews.find(item => item._id.toString() === a._id.toString())?.count || 0;
-        const bCount = bookViews.find(item => item._id.toString() === b._id.toString())?.count || 0;
-        return bCount - aCount;
-      });
-    } else {
-      // 如果没有浏览数据，按发布时间排序
-      popularBooks = await Book.find({ status: 'available' })
-        .sort({ createdAt: -1 })
-        .limit(5)
-        .populate('userId', 'username email');
-    }
-    
-    let recommendedBooks;
-    
-    if (userId) {
-      // 基于用户行为的推荐
-      // 1. 获取用户浏览过的书籍
-      const userActivities = await UserActivity.find({ userId, type: 'view' })
-        .sort({ createdAt: -1 })
-        .limit(10);
-      
-      const viewedBookIds = userActivities.map(activity => activity.bookId);
-      
-      if (viewedBookIds.length > 0) {
-        // 2. 获取这些书籍的类型
-        const viewedBooks = await Book.find({ _id: { $in: viewedBookIds } });
-        const bookTypes = [...new Set(viewedBooks.map(book => book.type))];
-        
-        // 3. 推荐相同类型的书籍
-        recommendedBooks = await Book.find({ 
-          type: { $in: bookTypes },
-          _id: { $nin: viewedBookIds },
-          status: 'available'
-        })
-          .sort({ createdAt: -1 })
-          .limit(5)
-          .populate('userId', 'username email');
-        
-        // 如果相同类型的书籍不足5本，补充其他书籍
-        if (recommendedBooks.length < 5) {
-          const remainingCount = 5 - recommendedBooks.length;
-          const additionalBooks = await Book.find({ 
-            _id: { $nin: [...viewedBookIds, ...recommendedBooks.map(book => book._id)] },
-            status: 'available'
-          })
-            .sort({ createdAt: -1 })
-            .limit(remainingCount)
-            .populate('userId', 'username email');
-          
-          recommendedBooks = [...recommendedBooks, ...additionalBooks];
-        }
-      } else {
-        // 如果用户没有浏览历史，按价格排序推荐
-      recommendedBooks = await Book.find({ status: 'available' })
-        .sort({ price: 1 })
-        .limit(5)
-        .populate('userId', 'username email');
-      }
-    } else {
-      // 未登录用户，按价格排序推荐
-      recommendedBooks = await Book.find({ status: 'available' })
-        .sort({ price: 1 })
-        .limit(5)
-        .populate('userId', 'username email');
-    }
+    // 优化的热门推荐
+    const popularBooks = await RecommendationEngine.getOptimizedPopularBooks(5);
     
     res.status(200).json({
       popular: popularBooks,
@@ -184,20 +120,13 @@ router.get('/:id', async (req, res) => {
     const userIdHeader = req.header('X-User-Id');
     if (userIdHeader) {
       const mongoose = require('mongoose');
-      const UserActivity = require('../models/userActivity');
-      const User = require('../models/user');
+      const UserBehaviorHandler = require('../utils/userBehaviorHandler');
       
-      // 记录浏览行为
-      await UserActivity.create({
-        userId: new mongoose.Types.ObjectId(userIdHeader),
-        bookId: id,
-        type: 'view'
-      });
-      
-      // 增加用户积分（浏览+2分）
-      await User.findByIdAndUpdate(
+      // 处理浏览行为
+      await UserBehaviorHandler.handleUserBehavior(
         new mongoose.Types.ObjectId(userIdHeader),
-        { $inc: { points: 2 } }
+        id,
+        'view'
       );
     }
     
@@ -282,10 +211,11 @@ router.delete('/:id', auth, async (req, res) => {
       return res.status(403).json({ message: 'You don\'t have permission to delete this book' });
     }
     
-    await book.remove();
+    await Book.deleteOne({ _id: id });
     res.status(200).json({ message: 'Book deleted successfully' });
   } catch (error) {
-    res.status(500).json({ message: 'Internal server error' });
+    console.error('Error deleting book:', error);
+    res.status(500).json({ message: 'Internal server error', error: error.message });
   }
 });
 

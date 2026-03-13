@@ -170,12 +170,26 @@ const MySelling = ({ user }) => {
     if (!bookToDelete) return;
     
     try {
-      await axios.delete(`/books/${bookToDelete}`);
+      const token = localStorage.getItem('token');
+      const headers = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      
+      console.log('删除书籍请求:', {
+        bookId: bookToDelete,
+        token: token ? '***' : '无',
+        headers: headers
+      });
+      
+      const response = await axios.delete(`/books/${bookToDelete}`, { headers });
+      console.log('删除书籍响应:', response.data);
+      
       // 刷新书籍列表
-      const response = await axios.get(`/books/user/${user._id}`);
-      setBooks(response.data);
+      const booksResponse = await axios.get(`/books/user/${user._id}`);
+      setBooks(booksResponse.data);
       // 刷新订单数量
-      const booksList = response.data;
+      const booksList = booksResponse.data;
       const counts = {};
       for (const book of booksList) {
         if (book.status === 'available') {
@@ -193,7 +207,45 @@ const MySelling = ({ user }) => {
       setShowBookDeleteModal(false);
       setBookToDelete(null);
     } catch (error) {
-      setError('删除书籍失败');
+      console.error('删除书籍失败:', error);
+      console.error('错误响应:', error.response);
+      
+      let errorMessage = '删除书籍失败，请检查网络连接或重试';
+      if (error.response) {
+        // 服务器返回了错误响应
+        const status = error.response.status;
+        const data = error.response.data;
+        
+        switch (status) {
+          case 401:
+            errorMessage = '未授权：请重新登录';
+            break;
+          case 403:
+            errorMessage = '无权删除：您不是书籍的所有者';
+            break;
+          case 404:
+            errorMessage = '书籍不存在';
+            break;
+          case 500:
+            errorMessage = '服务器内部错误：' + (data.message || '请稍后重试');
+            break;
+          default:
+            errorMessage = '删除失败：' + (data.message || `状态码 ${status}`);
+        }
+      } else if (error.request) {
+        // 请求已发送但没有收到响应
+        errorMessage = '网络错误：无法连接到服务器';
+      } else {
+        // 请求配置出错
+        errorMessage = '请求错误：' + error.message;
+      }
+      
+      setError(errorMessage);
+      
+      // 3秒后清除错误信息
+      setTimeout(() => {
+        setError('');
+      }, 3000);
     }
   };
 

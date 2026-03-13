@@ -12,10 +12,9 @@ const userRoutes = require('./routes/user');
 const bookRoutes = require('./routes/book');
 const orderRoutes = require('./routes/order');
 const messageRoutes = require('./routes/message');
-const analyticsRoutes = require('./routes/analytics');
-const contentRecommendationRoutes = require('./routes/contentRecommendation');
-const integratedRecommendationRoutes = require('./routes/integratedRecommendation');
-const evaluationRoutes = require('./routes/evaluation');
+
+// 导入定时任务
+const Scheduler = require('./utils/scheduler');
 
 const app = express();
 
@@ -35,10 +34,6 @@ app.use('/api/users', userRoutes);
 app.use('/api/books', bookRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/messages', messageRoutes);
-app.use('/api/analytics', analyticsRoutes);
-app.use('/api/content-recommendation', contentRecommendationRoutes);
-app.use('/api/integrated-recommendation', integratedRecommendationRoutes);
-app.use('/api/evaluation', evaluationRoutes);
 
 // 健康检查
 app.get('/health', (req, res) => {
@@ -60,10 +55,16 @@ app.use((err, req, res, next) => {
 const startServer = async () => {
   try {
     await connectDB();
+    
+    // 启动服务器
     const PORT = process.env.PORT || 3001;
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
       console.log(`API Base URL: http://localhost:${PORT}/api`);
+      
+      // 初始化定时任务
+      Scheduler.initialize();
+      console.log('定时任务已初始化');
     });
   } catch (error) {
     console.error('Failed to start server:', error);
