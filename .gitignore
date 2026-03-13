@@ -1,18 +1,26 @@
-# Dependencies
-node_modules/
-
-# Environment variables
+# ===================== 环境变量（敏感信息，核心保留） =====================
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+.env.*
+!.env.example  # 仅保留示例文件，实际环境文件全部忽略
 
-# Build outputs
+# ===================== 构建/输出目录 =====================
 build/
 dist/
+build/Release
+.next
+out
+.nuxt
+.vuepress/dist
+**/.vitepress/dist
+.svelte-kit/
+.docusaurus
+.serverless/
 
-# Logs
+# ===================== 日志/运行时数据 =====================
 logs
 *.log
 npm-debug.log*
@@ -20,8 +28,44 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+pids
+*.pid
+*.seed
+*.pid.lock
 
-# Editor directories and files
+# ===================== 依赖目录 =====================
+node_modules/
+jspm_packages/
+web_modules/
+bower_components/
+
+# ===================== 缓存/临时文件 =====================
+.npm
+.eslintcache
+.stylelintcache
+.node_repl_history
+.cache
+.parcel-cache
+.temp
+.cache/
+.grunt
+.lock-wscript
+.fusebox/
+.dynamodb/
+.firebase/
+.tern-port
+.vitepress/cache
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# ===================== 测试/覆盖率 =====================
+lib-cov
+coverage
+*.lcov
+.nyc_output
+
+# ===================== 编辑器/系统文件 =====================
 .vscode/*
 !.vscode/extensions.json
 .idea
@@ -31,6 +75,22 @@ lerna-debug.log*
 *.njsproj
 *.sln
 *.sw?
+Thumbs.db
+.vscode-test
 
-# Uploads directory
+# ===================== 项目自定义目录 =====================
 backend/uploads/
+
+# ===================== Yarn 相关 =====================
+.yarn-integrity
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+
+# ===================== 其他构建工具 =====================
+*.tsbuildinfo
+*.tgz
