@@ -1,0 +1,14 @@
+{
+  "name": "second-hand-book-platform",
+  "version": "1.0.0",
+  "description": "Second-hand book trading platform",
+  "main": "index.js",
+  "scripts": {
+    "install:all": "cd backend && npm install && cd ../frontend && npm install",
+    "start": "concurrently \"cd backend && npm start\" \"cd frontend && npm start\"",
+    "dev": "concurrently \"cd backend && npm run dev\" \"cd frontend && npm start\""
+  },
+  "dependencies": {
+    "concurrently": "^7.6.0"
+  }
+}
