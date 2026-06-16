@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>推荐系统算法演示</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; color: #333; }
+  .header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: #fff; padding: 28px 24px; text-align: center; }
+  .header h1 { font-size: 24px; margin-bottom: 4px; }
+  .header p { font-size: 13px; opacity: .7; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+
+  /* 标签页 */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; flex-wrap: wrap; }
+  .tabs button { padding: 10px 20px; border: none; background: #e8ecf1; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; color: #666; transition: all .2s; }
+  .tabs button:hover { background: #dde2ea; }
+  .tabs button.active { background: #1a1a2e; color: #fff; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* 登录区 */
+  .login-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: #f0f4ff; padding: 12px 16px; border-radius: 10px; margin-bottom: 20px; }
+  .login-bar select, .login-bar button { padding: 8px 14px; border-radius: 6px; border: 1px solid #d0d5dd; font-size: 13px; }
+  .login-bar button { background: #1a1a2e; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+  .login-bar button:disabled { opacity: .5; cursor: default; }
+  .login-bar .status { font-size: 12px; color: #666; margin-left: auto; }
+  .login-bar .status.ok { color: #10b981; }
+  .login-bar .status.err { color: #ef4444; }
+
+  /* 书籍卡片 */
+  .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .book-card { border: 1px solid #e8ecf1; border-radius: 10px; overflow: hidden; transition: all .2s; position: relative; }
+  .book-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.1); transform: translateY(-2px); }
+  .book-card .body { padding: 14px; }
+  .book-card .title { font-weight: 600; font-size: 14px; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .book-card .author { font-size: 12px; color: #999; margin-bottom: 4px; }
+  .book-card .price { font-size: 18px; font-weight: 700; color: #e74c3c; }
+  .book-card .type-badge { display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 11px; background: #e8f4ff; color: #3385ff; margin-bottom: 6px; }
+  .book-card .score-bar { height: 4px; background: #eee; border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .book-card .score-bar .fill { height: 100%; border-radius: 2px; transition: width .5s; }
+
+  /* 推荐来源标签 */
+  .rec-badge { position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: 8px; font-size: 10px; font-weight: 700; box-shadow: 0 2px 4px rgba(0,0,0,.1); z-index: 1; }
+  .rec-score { position: absolute; top: 8px; right: 8px; padding: 2px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; background: rgba(0,0,0,.7); color: #fff; z-index: 1; }
+
+  /* 兴趣标签 */
+  .tag { display: inline-block; padding: 4px 10px; border-radius: 10px; font-size: 12px; margin: 3px; }
+  .tag strong { margin-left: 4px; }
+
+  /* 维度横条 */
+  .dim-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .dim-bar .label { width: 80px; font-size: 12px; color: #555; text-align: right; flex-shrink: 0; }
+  .dim-bar .track { flex: 1; height: 18px; background: #f0f0f0; border-radius: 9px; overflow: hidden; }
+  .dim-bar .track .fill { height: 100%; border-radius: 9px; display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; min-width: 24px; transition: width .5s; }
+  .dim-bar .track .fill span { font-size: 10px; color: #fff; font-weight: 700; }
+
+  /* 相似书籍 */
+  .sim-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .sim-card { border: 1px solid #e8ecf1; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; }
+  .sim-card .stitle { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .sim-card .sauthor { font-size: 11px; color: #999; }
+  .sim-card .sprice { font-size: 15px; font-weight: 700; color: #e74c3c; }
+  .sim-bar { display: flex; align-items: center; gap: 6px; margin-top: auto; }
+  .sim-bar .track { flex: 1; height: 4px; background: #eee; border-radius: 2px; }
+  .sim-bar .track .fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, #66b3ff, #3385ff); }
+  .sim-bar .pct { font-size: 11px; color: #3385ff; font-weight: 600; }
+
+  /* 指标卡片 */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .metric-card { background: linear-gradient(135deg, #f8f9ff, #f0f4ff); border-radius: 10px; padding: 16px; text-align: center; }
+  .metric-card .num { font-size: 28px; font-weight: 700; color: #1a1a2e; }
+  .metric-card .lbl { font-size: 12px; color: #666; margin-top: 2px; }
+
+  /* 策略权重表 */
+  .weight-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .weight-table th, .weight-table td { padding: 8px 12px; border-bottom: 1px solid #e8ecf1; text-align: left; }
+  .weight-table th { background: #f8f9ff; font-weight: 600; }
+
+  /* 加载状态 */
+  .loading { text-align: center; padding: 40px; color: #999; }
+  .spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid #e8ecf1; border-top-color: #1a1a2e; border-radius: 50%; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .err-msg { background: #fef2f2; color: #ef4444; padding: 12px; border-radius: 8px; font-size: 13px; margin: 8px 0; }
+  .info-msg { background: #f0f4ff; color: #3385ff; padding: 12px; border-radius: 8px; font-size: 13px; }
+
+  .flex-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
+  .section-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .section-title .sub { font-size: 12px; font-weight: 400; color: #999; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🧠 推荐系统算法演示平台</h1>
+  <p>五路召回 · 集成打分 · MMR多样性 · BPR矩阵分解 · 协同过滤 · 序列感知 · 图推荐</p>
+</div>
+
+<div class="container">
+
+  <!-- 登录区 -->
+  <div class="login-bar" id="loginBar">
+    <span style="font-weight:600;font-size:13px;">选择用户：</span>
+    <select id="userSelect">
+      <optgroup label="科技A组 — 重叠购买科技书">
+        <option value="zhangsan@test.com">张三 — 科技组核心</option>
+        <option value="zhouba@test.com">周八 — 科技组重叠</option>
+        <option value="zhaojia@test.com">赵甲 — 科技组</option>
+      </optgroup>
+      <optgroup label="文学B组 — 重叠购买文学书">
+        <option value="lisi@test.com">李四 — 文学组核心</option>
+        <option value="wujiu@test.com">吴九 — 文学组</option>
+      </optgroup>
+      <optgroup label="交叉C组 — 跨品类">
+        <option value="wangwu@test.com">王五 — 科技+文学</option>
+        <option value="zhengshi@test.com">郑十 — 预算敏感</option>
+      </optgroup>
+      <optgroup label="历史E组">
+        <option value="zhaozi@test.com">赵子 — 历史核心</option>
+      </optgroup>
+      <optgroup label="冷启动（零行为）">
+        <option value="zhaoliu@test.com">赵六 — 新用户演示</option>
+        <option value="sunyi@test.com">孙一 — 新用户</option>
+      </optgroup>
+    </select>
+    <button id="loginBtn" onclick="doLogin()">🔑 登录</button>
+    <span class="status" id="loginStatus">未登录</span>
+  </div>
+
+  <!-- 标签页 -->
+  <div class="tabs">
+    <button class="active" data-tab="rec">📊 推荐结果溯源</button>
+    <button data-tab="profile">🎯 兴趣画像</button>
+    <button data-tab="similar">📖 相似书籍</button>
+    <button data-tab="eval">✅ 准确性验证</button>
+    <button data-tab="metrics">📈 算法指标</button>
+  </div>
+
+  <!-- ==================== TAB1: 推荐结果 ==================== -->
+  <div class="tab-content active" id="tab-rec">
+    <div class="card">
+      <div class="section-title">
+        🏆 个性化推荐结果
+        <span class="sub">每本书左上角标注了推荐来源，右上角为匹配度分数</span>
+      </div>
+      <div class="flex-row" style="margin-bottom:12px;">
+        <button class="tabs" onclick="loadRecommendations()" style="background:#1a1a2e;color:#fff;padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-weight:600;">🔄 刷新推荐</button>
+      </div>
+      <div id="recResult"><div class="loading"><div class="spinner"></div><p>请先登录</p></div></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">📊 推荐来源分布</div>
+      <div id="recDistribution"><div class="info-msg">登录后可查看</div></div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB2: 兴趣画像 ==================== -->
+  <div class="tab-content" id="tab-profile">
+    <div class="card">
+      <div class="section-title">🎯 用户多维兴趣画像</div>
+      <div id="interestContent"><div class="info-msg">登录后可查看</div></div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB3: 相似书籍 ==================== -->
+  <div class="tab-content" id="tab-similar">
+    <div class="card">
+      <div class="section-title">📖 书籍相似度检测</div>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:13px;">选择一本书，查看基于内容特征向量的相似书籍：</label>
+        <select id="simBookSelect" style="display:block;width:100%;margin-top:6px;padding:8px;border-radius:6px;border:1px solid #d0d5dd;"></select>
+      </div>
+      <button onclick="loadSimilarBooks()" style="background:#1a1a2e;color:#fff;padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-weight:600;">🔍 查看相似书籍</button>
+      <div id="simResult" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB4: 准确性验证 ==================== -->
+  <div class="tab-content" id="tab-eval">
+    <div class="card">
+      <div class="section-title">✅ 推荐准确性验证</div>
+      <div style="font-size:13px;color:#666;margin-bottom:12px;">评估推荐结果与用户实际偏好的匹配程度</div>
+      <div id="evalMetrics" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:16px;">
+        <div class="metric-card"><div class="lbl">品类对齐度</div><div class="num" id="eAlign">-</div></div>
+        <div class="metric-card"><div class="lbl">综合匹配度</div><div class="num" id="eMatch">-</div></div>
+        <div class="metric-card"><div class="lbl">来源覆盖</div><div class="num" id="eSource">-</div></div>
+      </div>
+      <div id="evalDetail"><div class="info-msg">登录后可查看</div></div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB5: 算法指标 ==================== -->
+  <div class="tab-content" id="tab-metrics">
+    <div class="card">
+      <div class="section-title">📈 推荐系统核心指标</div>
+      <div class="metrics" id="metricCards">
+        <div class="metric-card"><div class="lbl">数据集用户</div><div class="num" id="mUsers">-</div></div>
+        <div class="metric-card"><div class="lbl">数据集书籍</div><div class="num" id="mBooks">-</div></div>
+        <div class="metric-card"><div class="lbl">行为记录</div><div class="num" id="mActs">-</div></div>
+        <div class="metric-card"><div class="lbl">MF 隐因子维度</div><div class="num" id="mK">-</div></div>
+        <div class="metric-card"><div class="lbl">MF 训练 Loss</div><div class="num" id="mLoss">-</div></div>
+        <div class="metric-card"><div class="lbl">召回策略数</div><div class="num" id="mStrategies">-</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">🧠 BPR 矩阵分解原理</div>
+      <div style="font-size:13px;line-height:1.8;background:#f8f9ff;padding:16px;border-radius:8px;font-family:monospace;">
+        <strong>模型</strong>: x_ui = μ + b_u + b_i + p_u · q_i<sup>T</sup><br>
+        <strong>损失</strong>: L = -ln σ(x_ui - x_uj) + λ·||Θ||²<br>
+        <strong>优化</strong>: SGD (学习率=0.01, 正则=0.02)<br>
+        <strong>采样</strong>: Popularity-based negative sampling (每个正样配4个负样)<br>
+        <strong>训练</strong>: 全量12轮 + 增量实时更新
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">⚙️ 五路召回权重配置</div>
+      <table class="weight-table">
+        <tr><th>策略</th><th>权重</th><th>说明</th></tr>
+        <tr><td>🎯 兴趣标签</td><td>15%</td><td>基于用户历史行为的category/author/keyword标签匹配</td></tr>
+        <tr><td>🤝 协同共现</td><td>15%</td><td>"买算法导论的人也买了深度学习" — Item-based CF</td></tr>
+        <tr><td>🧠 矩阵分解</td><td>30%</td><td>BPR隐语义模型，向量点积预测偏好</td></tr>
+        <tr><td>🔗 图推荐</td><td>10%</td><td>Personalized PageRank 随机游走，发现二阶路径</td></tr>
+        <tr><td>🔥 热门探索</td><td>30%</td><td>品类均匀采样 + 热度排序</td></tr>
+      </table>
+      <div style="margin-top:12px;font-size:12px;color:#999;">
+        最终输出经过 <strong>MMR (Maximal Marginal Relevance)</strong> 多样性重排，λ=0.6
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ==================== 全局状态 ====================
+let TOKEN = '';
+let USER = null;
+let BOOKS_CACHE = [];
+
+// 推荐来源标签配置
+const REC_SOURCES = {
+  interest: { label: '兴趣推荐', color: '#66b3ff', bg: '#e8f4ff', icon: '🎯' },
+  cf:       { label: '协同过滤', color: '#7c3aed', bg: '#f3eeff', icon: '🤝' },
+  mf:       { label: '智能推理', color: '#f59e0b', bg: '#fff8e8', icon: '🧠' },
+  graph:    { label: '关联推荐', color: '#10b981', bg: '#e8faf0', icon: '🔗' },
+  explore:  { label: '热门推荐', color: '#ef4444', bg: '#ffe8e8', icon: '🔥' }
+};
+const DIM_LABELS = { category: '书籍类别', author: '作者偏好', keyword: '关键词', price: '价格层级' };
+const DIM_COLORS = { category: '#66b3ff', author: '#7c3aed', keyword: '#f59e0b', price: '#10b981' };
+
+const API = 'http://localhost:3001/api';
+
+// ==================== 登录 ====================
+async function doLogin() {
+  const email = document.getElementById('userSelect').value;
+  const status = document.getElementById('loginStatus');
+  const btn = document.getElementById('loginBtn');
+  btn.disabled = true;
+  status.textContent = '登录中...';
+  status.className = 'status';
+
+  try {
+    const r = await fetch(`${API}/users/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: '123456' })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.message);
+
+    TOKEN = d.token;
+    USER = d.user;
+    status.textContent = `✅ 已登录: ${USER.username} (${email})`;
+    status.className = 'status ok';
+
+    // 加载各模块数据
+    loadRecommendations();
+    loadInterestProfile();
+    loadAllBooks();
+    loadMetrics();
+    loadEvaluation();
+  } catch (e) {
+    status.textContent = `❌ ${e.message}`;
+    status.className = 'status err';
+  }
+  btn.disabled = false;
+}
+
+// ==================== TAB1: 推荐结果 ====================
+async function loadRecommendations() {
+  const el = document.getElementById('recResult');
+  el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+
+  if (!TOKEN || !USER) {
+    el.innerHTML = '<div class="info-msg">请先登录</div>';
+    return;
+  }
+
+  try {
+    const r = await fetch(`${API}/books/recommendations`, {
+      headers: {
+        'Authorization': `Bearer ${TOKEN}`,
+        'X-User-Id': USER._id
+      }
+    });
+    const d = await r.json();
+    const recs = d.recommended || [];
+    const popular = d.popular || [];
+
+    if (recs.length === 0) {
+      el.innerHTML = '<div class="info-msg">暂无推荐结果（新用户冷启动）</div>';
+      return;
+    }
+
+    // 统计来源
+    const sourceCounts = {};
+    let html = '<div class="book-grid">';
+    for (const b of recs) {
+      const src = REC_SOURCES[b._recSource] || REC_SOURCES.explore;
+      sourceCounts[src.label] = (sourceCounts[src.label] || 0) + 1;
+      const score = b._recScore || 0;
+
+      html += `<div class="book-card">
+        <div class="rec-badge" style="background:${src.bg};color:${src.color};border:1px solid ${src.color}30">
+          ${src.icon} ${src.label}
+        </div>
+        <div class="rec-score">${score}分</div>
+        <div class="body">
+          <span class="type-badge">${b.type || ''}</span>
+          <div class="title">${b.title}</div>
+          <div class="author">${b.author || ''}</div>
+          <div class="price">¥${b.price || 0}</div>
+          <div class="score-bar"><div class="fill" style="width:${score}%;background:linear-gradient(90deg,${src.color},${src.color}88)"></div></div>
+        </div>
+      </div>`;
+    }
+    html += '</div>';
+    el.innerHTML = html;
+
+    // 来源分布
+    const distEl = document.getElementById('recDistribution');
+    const total = recs.length;
+    let distHtml = '<div style="display:flex;gap:16px;flex-wrap:wrap;">';
+    for (const [label, count] of Object.entries(sourceCounts).sort((a,b) => b[1]-a[1])) {
+      const pct = (count / total * 100).toFixed(0);
+      const color = Object.values(REC_SOURCES).find(s => s.label === label)?.color || '#666';
+      distHtml += `<div style="display:flex;align-items:center;gap:6px;">
+        <div style="width:12px;height:12px;border-radius:3px;background:${color}"></div>
+        <span style="font-size:13px;">${label}: <strong>${count}</strong> (${pct}%)</span>
+      </div>`;
+    }
+    distHtml += '</div>';
+    distEl.innerHTML = distHtml;
+
+  } catch (e) {
+    el.innerHTML = `<div class="err-msg">加载失败: ${e.message}</div>`;
+  }
+}
+
+// ==================== TAB2: 兴趣画像 ====================
+async function loadInterestProfile() {
+  const el = document.getElementById('interestContent');
+  if (!TOKEN || !USER) { el.innerHTML = '<div class="info-msg">请先登录</div>'; return; }
+
+  try {
+    const r = await fetch(`${API}/users/interests/${USER._id}`, {
+      headers: { 'Authorization': `Bearer ${TOKEN}` }
+    });
+    const d = await r.json();
+    if (!d.interests || d.interests.length === 0) {
+      el.innerHTML = '<div class="info-msg">暂无兴趣数据（新用户需要先产生浏览/购买行为）</div>';
+      return;
+    }
+
+    // 维度汇总横条
+    let html = '<div style="margin-bottom:16px;"><div style="font-size:13px;color:#666;margin-bottom:8px;">兴趣维度分布</div>';
+    for (const [dim, score] of Object.entries(d.dimensionSummary || {}).sort((a,b) => b[1]-a[1])) {
+      const pct = d.totalScore > 0 ? (score / d.totalScore * 100) : 0;
+      html += `<div class="dim-bar">
+        <span class="label">${DIM_LABELS[dim] || dim}</span>
+        <div class="track"><div class="fill" style="width:${Math.min(pct, 100)}%;background:linear-gradient(90deg,${DIM_COLORS[dim]||'#66b3ff'},${(DIM_COLORS[dim]||'#66b3ff')}88)"><span>${score.toFixed(0)}</span></div></div>
+      </div>`;
+    }
+    html += '</div>';
+
+    // 详细标签
+    html += '<div style="font-size:13px;color:#666;margin-bottom:8px;">详细兴趣标签 TOP15</div><div>';
+    for (const item of d.interests.slice(0, 15)) {
+      html += `<span class="tag" style="background:${DIM_COLORS[item.dimension]||'#66b3ff'}15;color:${DIM_COLORS[item.dimension]||'#66b3ff'};border:1px solid ${DIM_COLORS[item.dimension]||'#66b3ff'}30">
+        ${item.dimension === 'category' ? '📚' : item.dimension === 'author' ? '✍️' : item.dimension === 'price' ? '💰' : '🏷️'}
+        ${item.name || item.tag} <strong>${item.score.toFixed(1)}</strong>
+      </span>`;
+    }
+    html += '</div>';
+    html += '<div style="font-size:11px;color:#bbb;margin-top:12px;">基于浏览/搜索/购买行为自动构建 · 时间衰减因子=0.9/天</div>';
+
+    el.innerHTML = html;
+  } catch (e) {
+    el.innerHTML = `<div class="err-msg">加载失败: ${e.message}</div>`;
+  }
+}
+
+// ==================== TAB3: 相似书籍 ====================
+async function loadAllBooks() {
+  try {
+    const r = await fetch(`${API}/books?limit=100`);
+    const d = await r.json();
+    BOOKS_CACHE = d.books || [];
+
+    const sel = document.getElementById('simBookSelect');
+    sel.innerHTML = '<option value="">请选择一本书</option>';
+    for (const b of BOOKS_CACHE) {
+      sel.innerHTML += `<option value="${b._id}">${b.title} [${b.type}] ¥${b.price}</option>`;
+    }
+  } catch (e) {}
+}
+
+async function loadSimilarBooks() {
+  const id = document.getElementById('simBookSelect').value;
+  const el = document.getElementById('simResult');
+  if (!id) { el.innerHTML = '<div class="info-msg">请先选择一本书</div>'; return; }
+
+  el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const r = await fetch(`${API}/books/${id}/similar?limit=6`);
+    const d = await r.json();
+    const books = d.similarBooks || [];
+
+    if (books.length === 0) {
+      el.innerHTML = '<div class="info-msg">无相似书籍</div>';
+      return;
+    }
+
+    let html = '<div class="sim-grid">';
+    for (const b of books) {
+      const sim = b._simScore || 0;
+      html += `<div class="sim-card">
+        <div class="stitle">${b.title}</div>
+        <div class="sauthor">${b.author || ''} · ${b.type || ''}</div>
+        <div class="sprice">¥${b.price || 0}</div>
+        <div class="sim-bar" style="margin-top:8px;">
+          <div class="track"><div class="fill" style="width:${sim}%"></div></div>
+          <span class="pct">${sim.toFixed(1)}%</span>
+        </div>
+      </div>`;
+    }
+    html += '</div>';
+    el.innerHTML = html;
+  } catch (e) {
+    el.innerHTML = `<div class="err-msg">加载失败: ${e.message}</div>`;
+  }
+}
+
+// ==================== TAB4: 指标 ====================
+async function loadMetrics() {
+  try {
+    const r = await fetch(`${API}/stats`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.message);
+
+    document.getElementById('mUsers').textContent = d.users;
+    document.getElementById('mBooks').textContent = d.books;
+    document.getElementById('mActs').textContent = d.behaviors;
+    document.getElementById('mStrategies').textContent = d.strategies || 5;
+    document.getElementById('mK').textContent = d.mf && d.mf.trained ? d.mf.k : '-';
+    document.getElementById('mLoss').textContent = d.mf && d.mf.trained ? d.mf.lastLoss.toFixed(4) : '-';
+  } catch(e) {
+    console.error('加载统计数据失败:', e.message);
+  }
+}
+
+// 加载推荐准确性评估
+async function loadEvaluation() {
+  if (!TOKEN || !USER) return;
+  try {
+    const r = await fetch(`${API}/users/eval/${USER._id}`, {
+      headers: { 'Authorization': `Bearer ${TOKEN}` }
+    });
+    const d = await r.json();
+    if (!d.metrics) return;
+
+    document.getElementById('eAlign').textContent = d.metrics.categoryAlignment + '%';
+    document.getElementById('eMatch').textContent = d.metrics.avgMatchScore;
+    document.getElementById('eSource').textContent = d.metrics.sourceCoverage;
+
+    let html = '<div style="font-size:13px;font-weight:600;margin-bottom:8px;">推荐匹配明细</div><table class="weight-table"><tr><th>书名</th><th>品类</th><th>来源</th><th>匹配理由</th><th>匹配度</th></tr>';
+    for (const item of d.details || []) {
+      html += `<tr><td>${item.title.substring(0,18)}</td><td>${item.type||''}</td><td><span style="padding:2px 6px;border-radius:4px;font-size:11px;background:#e8f4ff;color:#3385ff;">${item.source}</span></td><td style="font-size:12px;color:#666;">${(item.reasons||[]).join(' + ')}</td><td><strong>${item.matchScore}</strong></td></tr>`;
+    }
+    html += '</table>';
+    document.getElementById('evalDetail').innerHTML = html;
+  } catch(e) {
+    document.getElementById('evalDetail').innerHTML = '<div class="err-msg">加载失败</div>';
+  }
+}
+
+// ==================== 标签页切换 ====================
+document.querySelectorAll('.tabs button[data-tab]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+
+    // 懒加载
+    if (btn.dataset.tab === 'profile' && TOKEN) loadInterestProfile();
+    if (btn.dataset.tab === 'similar') loadAllBooks();
+    if (btn.dataset.tab === 'eval' && TOKEN) loadEvaluation();
+  });
+});
+
+// 自动登录第一个用户
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(doLogin, 500);
+});
+</script>
+</body>
+</html>

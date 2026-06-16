@@ -3,6 +3,7 @@ const router = express.Router();
 const Order = require('../models/order');
 const Book = require('../models/book');
 const auth = require('../middleware/auth');
+const RecommendationEngine = require('../utils/recommendationEngine');
 
 // 提交购买申请
 router.post('/', auth, async (req, res) => {
@@ -130,7 +131,10 @@ router.put('/:id/complete', auth, async (req, res) => {
       order.bookId,
       'purchase'
     );
-    
+
+    // MF增量更新（购买权重=5）
+    RecommendationEngine.incrementalMFUpdate(order.buyerId.toString(), order.bookId.toString(), 5).catch(() => {});
+
     res.status(200).json({ message: 'Order completed successfully', order });
   } catch (error) {
     res.status(500).json({ message: 'Internal server error' });

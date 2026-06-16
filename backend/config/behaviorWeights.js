@@ -1,45 +1,85 @@
-// 行为权重配置
+/**
+ * 行为权重与推荐策略配置（高级版）
+ */
+
+// 行为权重表
 const behaviorWeights = {
-  // 浏览内容/基础点击行为
   view: 1,
-  // 购买商品/完成交易行为
-  purchase: 5,
-  // 主动搜索特定标签行为
   search: 2,
-  // 其他行为
+  purchase: 5,
   add_to_cart: 1,
   wishlist: 1
 };
 
 // 时间衰减配置
 const timeDecayConfig = {
-  // 衰减系数
   decayFactor: 0.9,
-  // 时间窗口（天）
   timeWindow: 30,
-  // 历史数据处理方式：'clear'（清零）或 'halve'（减半）
   historicalDataHandling: 'clear'
 };
 
 // 推荐多样性配置
 const recommendationDiversityConfig = {
-  // 核心兴趣内容占比
-  coreInterestRatio: 0.8,
-  // 探索内容占比
-  explorationRatio: 0.2,
-  // 核心兴趣标签数量
-  coreInterestTags: 3
+  coreInterestRatio: 0.7,
+  explorationRatio: 0.3,
+  coreInterestTags: 3,
+  mmrLambda: 0.6,
+};
+
+// 推荐引擎参数
+const recommendationConfig = {
+  recallWeights: {
+    contentBased: 0.15,
+    collaborativeFiltering: 0.15,
+    interestBased: 0.15,
+    matrixFactorization: 0.30,
+    graphBased: 0.10,
+    sessionBased: 0.15
+  },
+
+  cacheTTL: {
+    userRecommend: 30_000,
+    hotBooks: 60_000,
+    similarBooks: 120_000
+  },
+
+  coldStart: {
+    maxPerCategory: 4,
+    recentDays: 90,
+    minCategoryCount: 3
+  },
+
+  // ⭐ 矩阵分解参数
+  matrixFactorization: {
+    k: 20,           // 隐因子维度
+    lr: 0.01,        // 学习率
+    reg: 0.02,       // 正则化
+    epochs: 15,      // 全量训练轮数
+    negSample: 4,    // 负采样数量
+    biasReg: 0.01,   // 偏置正则化
+    autoTrain: true  // 启动时自动训练
+  },
+
+  // ⭐ 序列感知参数
+  sessionAware: {
+    decayRate: 0.1,  // 时间衰减率
+    maxSeqLen: 20,   // 最大序列长度
+    gamma: 0.3       // 短期兴趣权重
+  },
+
+  // ⭐ 图推荐参数
+  graphBased: {
+    alpha: 0.85,      // PPR跳回概率
+    iterations: 20,   // PPR迭代次数
+    buildInterval: 6  // 图重建间隔（小时）
+  }
 };
 
 // 数据清理配置
 const dataCleanupConfig = {
-  // 聊天记录保留天数
   chatRetentionDays: 3,
-  // 聊天记录清理周期（天）
   chatCleanupInterval: 15,
-  // 订单归档保留天数
   orderArchiveDays: 90,
-  // 订单归档周期（天）
   orderArchiveInterval: 15
 };
 
@@ -47,5 +87,6 @@ module.exports = {
   behaviorWeights,
   timeDecayConfig,
   recommendationDiversityConfig,
+  recommendationConfig,
   dataCleanupConfig
 };

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Frontend for second-hand book trading platform",
   "main": "index.js",
+  "homepage": ".",
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",

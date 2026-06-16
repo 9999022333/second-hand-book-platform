@@ -1,0 +1,50 @@
+modules = ["nodejs-20", "web"]
+
+[agent]
+expertMode = true
+
+[nix]
+channel = "stable-25_05"
+
+[userenv]
+
+[userenv.shared]
+MONGO_URI = "mongodb://bookstoreuser:Dxsxjy%402024@ac-yvg2ney-shard-00-00.azhty2v.mongodb.net:27017,ac-yvg2ney-shard-00-01.azhty2v.mongodb.net:27017,ac-yvg2ney-shard-00-02.azhty2v.mongodb.net:27017/second-hand-book-platform?ssl=true&replicaSet=atlas-t5dia4-shard-0&authSource=admin&appName=Cluster0"
+JWT_SECRET = "6a8ec044901bbb1906dc93590bb43bd9"
+JWT_EXPIRES_IN = "7d"
+CORS_ORIGIN = "https://creative-conkies-bffe70.netlify.app"
+PORT = "3001"
+NODE_ENV = "production"
+
+[workflows]
+runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Start application"
+
+[[workflows.workflow]]
+name = "Start application"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "cd backend && npm install && node app.js"
+waitForPort = 3001
+
+[workflows.workflow.metadata]
+outputType = "webview"
+
+[[ports]]
+localPort = 3001
+externalPort = 80
+
+[deployment]
+deploymentTarget = "autoscale"
+run = ["bash", "-c", "cd backend && npm install && node app.js"]
+build = ["bash", "-c", "cd frontend && npm install && npm run build && cd ../backend && npm install"]

@@ -4,6 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const Book = require('../models/book');
 const auth = require('../middleware/auth');
+const RecommendationEngine = require('../utils/recommendationEngine');
 
 // 配置multer存储
 const storage = multer.diskStorage({
@@ -116,18 +117,20 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ message: 'Book not found' });
     }
     
-    // 记录用户浏览行为
+    // 记录用户浏览行为 + MF增量更新
     const userIdHeader = req.header('X-User-Id');
     if (userIdHeader) {
       const mongoose = require('mongoose');
       const UserBehaviorHandler = require('../utils/userBehaviorHandler');
-      
-      // 处理浏览行为
+
       await UserBehaviorHandler.handleUserBehavior(
         new mongoose.Types.ObjectId(userIdHeader),
         id,
         'view'
       );
+
+      // 异步触发MF增量更新（不阻塞响应）
+      RecommendationEngine.incrementalMFUpdate(userIdHeader, id, 1).catch(() => {});
     }
     
     res.status(200).json(book);
@@ -158,6 +161,8 @@ router.post('/', auth, upload.array('images', 5), async (req, res) => {
     });
     
     await newBook.save();
+    // 推荐缓存失效
+    RecommendationEngine.invalidateCache();
     res.status(201).json({ message: 'Book published successfully', book: newBook });
   } catch (error) {
     res.status(500).json({ message: 'Internal server error' });
@@ -190,6 +195,7 @@ router.put('/:id', auth, upload.array('images', 5), async (req, res) => {
     book.images = images;
     
     await book.save();
+    RecommendationEngine.invalidateCache();
     res.status(200).json({ message: 'Book updated successfully', book });
   } catch (error) {
     res.status(500).json({ message: 'Internal server error' });
@@ -212,6 +218,7 @@ router.delete('/:id', auth, async (req, res) => {
     }
     
     await Book.deleteOne({ _id: id });
+    RecommendationEngine.invalidateCache();
     res.status(200).json({ message: 'Book deleted successfully' });
   } catch (error) {
     console.error('Error deleting book:', error);
@@ -293,12 +300,13 @@ router.get('/:id/similar', async (req, res) => {
       { method, limit: parseInt(limit) }
     );
     
-    // 提取书籍信息
+    // 提取书籍信息（带百分比便于前端展示）
     const result = similarBooks.map(({ book, similarity }) => ({
-      book,
-      similarity: similarity.toFixed(4)
+      ...book,
+      _simScore: parseFloat((similarity * 100).toFixed(1)),
+      _simLabel: `相似度 ${(similarity * 100).toFixed(1)}%`
     }));
-    
+
     res.status(200).json({
       message: 'Similar books found successfully',
       similarBooks: result

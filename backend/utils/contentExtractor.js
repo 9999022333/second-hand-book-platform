@@ -1,183 +1,200 @@
-// 书籍内容特征提取系统
+/**
+ * 书籍内容特征提取系统（优化版）
+ * 支持多元特征：关键词N-Gram、价格分层、情感分析、风格检测
+ */
 
-// 从书籍标题中提取关键词
+// 中文/英文停用词
+const STOP_WORDS = new Set([
+  '的', '了', '和', '与', '或', '是', '在', '有', '为', '以',
+  '之', '不', '这', '那', '都', '而', '及', '但', '被', '到',
+  '让', '从', '对', '用', '去', '能', '会', '很', '也', '就',
+  'the', 'a', 'an', 'and', 'or', 'is', 'in', 'at', 'to', 'of',
+  'for', 'it', 'on', 'with', 'as', 'by', 'be', 'this', 'that'
+]);
+
+// 情感词典
+const POSITIVE_WORDS = new Set([
+  '好', '优秀', '精彩', '经典', '棒', '完美', '喜欢', '推荐', '有价值',
+  '必读', '深刻', '实用', '易懂', '精辟', '权威', '系统', '全面',
+  'inspiring', 'excellent', 'great', 'wonderful', 'amazing',
+  'perfect', 'recommend', 'classic', 'must-read', 'insightful'
+]);
+
+const NEGATIVE_WORDS = new Set([
+  '差', '糟糕', '无聊', '失望', '浪费', '不推荐', '一般', '垃圾',
+  '粗糙', '错误', '混乱', '过时', '浅显', '枯燥', '难懂',
+  'terrible', 'bad', 'boring', 'disappointing', 'waste', 'poor'
+]);
+
+// 价格层级划分
+const PRICE_TIERS = [
+  { name: 'budget', max: 30 },
+  { name: 'low', max: 60 },
+  { name: 'medium', max: 120 },
+  { name: 'high', max: 200 },
+  { name: 'premium', max: Infinity }
+];
+
+// ---------- 分词工具 ----------
+
+/** 提取中英文单词（支持二元分词） */
+function tokenize(text) {
+  if (!text || typeof text !== 'string') return [];
+  const tokens = [];
+
+  // 提取英文单词
+  const engWords = text.match(/[a-zA-Z][a-zA-Z0-9#.+\-]{1,}/g) || [];
+  engWords.forEach(w => tokens.push(w.toLowerCase()));
+
+  // 提取中文（单字过滤停用词后组装成双字词）
+  const chars = text.match(/[一-鿿]/g) || [];
+  const filtered = chars.filter(c => !STOP_WORDS.has(c));
+  // 双字词
+  for (let i = 0; i < filtered.length - 1; i++) {
+    tokens.push(filtered[i] + filtered[i + 1]);
+  }
+
+  return [...new Set(tokens)];
+}
+
+/** 作者名处理：保留完整姓名，不分词 */
+function tokenizeAuthor(author) {
+  if (!author) return [];
+  // 移除中间分隔符，保留完整姓名
+  const cleaned = author.replace(/[·・\s]+/g, '');
+  // 提取中文字符串作为完整姓名
+  const match = cleaned.match(/[一-鿿]{2,}/);
+  if (match) return [match[0]];
+  // 非中文名字（如英文）按空格分割
+  return [author.trim()];
+}
+
+/** 提取关键词及词频 */
+function extractKeywords(text, topN = 12) {
+  const words = tokenize(text);
+  const freq = {};
+  words.forEach(w => { freq[w] = (freq[w] || 0) + 1; });
+
+  const total = words.length || 1;
+  return Object.entries(freq)
+    .map(([word, count]) => ({ word, count, tf: count / total }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, topN);
+}
+
+/** 标题关键词提取（含书名号内容识别） */
 function extractTitleKeywords(title) {
   if (!title) return [];
-  
-  // 简单的关键词提取，实际应用中可以使用更复杂的NLP技术
-  const stopWords = new Set(['的', '了', '和', '与', '或', '是', '在', '有', '为', '以', 'the', 'a', 'an', 'and', 'or', 'is', 'in', 'at', 'to']);
-  const words = title.split(/\s+/).filter(word => {
-    word = word.toLowerCase().replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
-    return word.length > 1 && !stopWords.has(word);
-  });
-  
-  return [...new Set(words)]; // 去重
+  // 提取《》内的核心词
+  const bracketMatch = title.match(/[《》""「」『』](.+?)[》""」』]/);
+  const coreTitle = bracketMatch ? bracketMatch[1] : title;
+  return tokenize(coreTitle);
 }
 
-// 从书籍描述中提取关键信息
-function extractDescriptionFeatures(description) {
-  if (!description) return {
-    keywords: [],
-    sentiment: 0,
-    length: 0
-  };
-  
-  // 提取关键词
-  const keywords = extractKeywords(description);
-  
-  // 简单的情感分析
-  const sentiment = analyzeSentiment(description);
-  
-  // 描述长度
-  const length = description.length;
-  
-  return {
-    keywords,
-    sentiment,
-    length
-  };
-}
-
-// 从文本中提取关键词
-function extractKeywords(text) {
-  const stopWords = new Set(['的', '了', '和', '与', '或', '是', '在', '有', '为', '以', 'the', 'a', 'an', 'and', 'or', 'is', 'in', 'at', 'to']);
-  const words = text.split(/\s+/).filter(word => {
-    word = word.toLowerCase().replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
-    return word.length > 1 && !stopWords.has(word);
-  });
-  
-  // 计算词频
-  const wordCounts = {};
-  words.forEach(word => {
-    wordCounts[word] = (wordCounts[word] || 0) + 1;
-  });
-  
-  // 按词频排序并返回前10个关键词
-  return Object.entries(wordCounts)
-    .sort(([,a], [,b]) => b - a)
-    .slice(0, 10)
-    .map(([word, count]) => ({
-      word,
-      count
-    }));
-}
-
-// 简单的情感分析
+/** 简单情感分析 */
 function analyzeSentiment(text) {
-  // 简单的情感词典，实际应用中可以使用更复杂的情感分析库
-  const positiveWords = new Set(['好', '优秀', '精彩', '棒', '完美', '喜欢', '推荐', '有价值', 'inspiring', 'excellent', 'great', 'wonderful', 'amazing', 'perfect', 'recommend']);
-  const negativeWords = new Set(['差', '糟糕', '无聊', '失望', '浪费', '不推荐', 'terrible', 'bad', 'boring', 'disappointing', 'waste', 'poor']);
-  
-  let positiveCount = 0;
-  let negativeCount = 0;
-  
-  const words = text.split(/\s+/);
-  words.forEach(word => {
-    word = word.toLowerCase().replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
-    if (positiveWords.has(word)) {
-      positiveCount++;
-    } else if (negativeWords.has(word)) {
-      negativeCount++;
-    }
+  if (!text) return 0;
+  const words = text.split(/[\s,，。.！!？?;；]+/);
+  let posCount = 0, negCount = 0;
+  words.forEach(w => {
+    if (POSITIVE_WORDS.has(w)) posCount++;
+    if (NEGATIVE_WORDS.has(w)) negCount++;
   });
-  
-  // 计算情感得分：(积极词数 - 消极词数) / 总词数
-  const totalWords = words.length;
-  if (totalWords === 0) return 0;
-  
-  return (positiveCount - negativeCount) / totalWords;
+  const total = words.length || 1;
+  // 归一化到 [-1, 1]
+  return parseFloat(((posCount - negCount) / total).toFixed(4));
 }
 
-// 从作者信息中提取特征
-function extractAuthorFeatures(author) {
-  if (!author) return {
-    authorName: '',
-    authorKeywords: []
-  };
-  
-  // 提取作者名称
-  const authorName = author.trim();
-  
-  // 从作者名称中提取关键词
-  const authorKeywords = extractTitleKeywords(authorName);
-  
-  return {
-    authorName,
-    authorKeywords
-  };
+/** 获取价格层级 */
+function getPriceTier(price) {
+  for (const tier of PRICE_TIERS) {
+    if (price <= tier.max) return tier.name;
+  }
+  return 'premium';
 }
 
-// 综合提取书籍内容特征
+// ---------- 主特征提取 ----------
+
 function extractBookFeatures(book) {
   if (!book) return null;
-  
   const { title, author, type, description, price } = book;
-  
-  // 提取标题特征
+
   const titleKeywords = extractTitleKeywords(title);
-  
-  // 提取描述特征
-  const descriptionFeatures = extractDescriptionFeatures(description);
-  
-  // 提取作者特征
-  const authorFeatures = extractAuthorFeatures(author);
-  
-  // 提取类型特征
-  const categoryFeature = type || '未知';
-  
-  // 提取价格特征
-  const priceFeature = price || 0;
-  
-  // 综合特征
+  const descFeatures = extractKeywords(description || '');
+  const authorTokens = tokenizeAuthor(author || '');
+  const category = (type || '未知').trim();
+  const numericPrice = parseFloat(price) || 0;
+  const priceTier = getPriceTier(numericPrice);
+  const sentiment = analyzeSentiment(description || '');
+
+  // 从描述中检测书籍风格/版次
+  const edition = detectEdition(description || '');
+  const hasISBN = /ISBN|978[\dXx]/.test(description || '');
+
   const features = {
     titleKeywords,
-    descriptionFeatures,
-    authorFeatures,
-    category: categoryFeature,
-    price: priceFeature,
-    // 生成特征向量（用于相似度计算）
-    featureVector: generateFeatureVector(titleKeywords, descriptionFeatures, authorFeatures, categoryFeature, priceFeature)
+    descriptionKeywords: descFeatures.map(d => d.word),
+    authorKeywords: authorTokens,
+    category,
+    priceTier,
+    price: numericPrice,
+    sentiment,
+    edition,
+    hasISBN
   };
-  
+
+  features.featureVector = generateFeatureVector(features);
   return features;
 }
 
-// 生成特征向量
-function generateFeatureVector(titleKeywords, descriptionFeatures, authorFeatures, category, price) {
-  // 简单的特征向量生成，实际应用中可以使用更复杂的方法
-  const vector = {};
-  
-  // 添加标题关键词
-  titleKeywords.forEach(keyword => {
-    vector[`title_${keyword}`] = 1;
+/** 生成特征向量（用于相似度计算） */
+function generateFeatureVector(features) {
+  const vec = {};
+
+  // 类别 - one-hot 风格编码（权重高）
+  vec[`cat_${features.category}`] = 2.0;
+
+  // 价格层级
+  vec[`price_${features.priceTier}`] = 1.0;
+  vec['price_norm'] = Math.min(features.price / 300, 1);
+
+  // 标题关键词（权重 1.5）
+  features.titleKeywords.forEach((kw, i) => {
+    const weight = i < 2 ? 1.5 : 1.0;
+    vec[`title_${kw}`] = weight;
   });
-  
-  // 添加描述关键词
-  descriptionFeatures.keywords.forEach(({ word, count }) => {
-    vector[`desc_${word}`] = count;
+
+  // 描述关键词（权重 0.6，限制前8个）
+  features.descriptionKeywords.slice(0, 8).forEach(kw => {
+    vec[`desc_${kw}`] = 0.6;
   });
-  
-  // 添加作者关键词
-  authorFeatures.authorKeywords.forEach(keyword => {
-    vector[`author_${keyword}`] = 1;
+
+  // 作者（权重 0.4 — 降低避免碎片化标签主导）
+  features.authorKeywords.forEach(kw => {
+    vec[`author_${kw}`] = 0.4;
   });
-  
-  // 添加类别特征
-  vector[`category_${category}`] = 1;
-  
-  // 添加价格特征（归一化）
-  vector['price'] = Math.min(price / 1000, 1); // 价格归一化到0-1之间
-  
-  // 添加情感特征
-  vector['sentiment'] = descriptionFeatures.sentiment;
-  
-  return vector;
+
+  // 情感特征
+  vec['sentiment'] = features.sentiment;
+
+  // 是否有ISBN
+  if (features.hasISBN) vec['has_isbn'] = 1;
+
+  return vec;
+}
+
+/** 检测版次 */
+function detectEdition(text) {
+  const match = text.match(/第[\d一二三四五六七八九十]+[版次]/);
+  return match ? match[0] : '';
 }
 
 module.exports = {
-  extractTitleKeywords,
-  extractDescriptionFeatures,
-  extractAuthorFeatures,
   extractBookFeatures,
+  extractTitleKeywords,
+  extractKeywords,
+  analyzeSentiment,
+  getPriceTier,
+  tokenize,
   generateFeatureVector
 };
